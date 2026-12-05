@@ -11,9 +11,9 @@
         "source": "git-subdir",
         "url": "https://github.com/BronzGreen/AI-Dev-Team.git",
         "path": "plugin",
-        "ref": "v2.47.1"
+        "ref": "v2.49.0"
       },
-      "description": "AI Dev Team framework: 35 agents (ai-dev-team:<id>) and the framework skills"
+      "description": "AI Dev Team framework: 35 agents (ai-dev-team:<id>), the build skills and a session-start hook"
     },
     {
       "name": "plaud-kit",
