@@ -103,10 +103,43 @@ the `/commit` skill, PR into `dev`). Read every CHANGELOG entry between the
 product's current pin and `$TOP`: a bump can carry other releases' behaviour
 changes, and those belong in the PR body under `## Reviewer must decide`.
 
+**Runner-group allowlist.** A self-hosted runner group can be restricted to an
+explicit list of workflow refs (BRIDGE's `bridge-box-deploy` is). A job that
+calls a common-base reusable workflow at a tag that is not on that list stays
+`queued` forever, with an idle runner and no error (2026-12-10: the acceptance
+deploy hung on `container-build.yml@v2.13.4`). So, for every bump that moves a
+workflow `uses:` ref, before the PR is promoted any further:
+
+```bash
+ORG=BronzGreen
+gh api orgs/$ORG/actions/runner-groups --jq '.runner_groups[]|select(.restricted_to_workflows)|.id' |
+while read -r G; do
+  gh api orgs/$ORG/actions/runner-groups/$G > "$W/rg-$G.json"
+  python3 - "$W/rg-$G.json" "$TOP" > "$W/rg-$G-patch.json" <<'EOF'
+import json, re, sys
+g = json.load(open(sys.argv[1])); top = sys.argv[2]
+w = g["selected_workflows"]
+pat = re.compile(r"^(BronzGreen/common-base/\.github/workflows/[^@]+)@refs/tags/v")
+for base in sorted({m.group(1) for r in w if (m := pat.match(r))}):
+    ref = f"{base}@refs/tags/v{top}"
+    if ref not in w: w.append(ref)
+print(json.dumps({"restricted_to_workflows": True, "selected_workflows": w}))
+EOF
+  gh api -X PATCH orgs/$ORG/actions/runner-groups/$G --input "$W/rg-$G-patch.json" >/dev/null
+done
+```
+
+It only adds the new tag of a common-base workflow that group already allows;
+it never adds a workflow, a branch ref or another repository, and never removes
+an entry (old tags stay until a human prunes them). It needs an org-admin `gh`
+token (`admin:org`); without one, list the missing refs in the report and in
+the product PR body under `## Reviewer must decide`, so a human adds them before
+the bump reaches a branch that deploys. Report each ref added.
+
 The PR body lists the cards it completes. The caller (for BRIDGE, the
 sprint-loop orchestrator) moves those cards on once the PR is open.
 
 ## 5. Report
 
 One line per step: version tagged (or why not), release run, CVS PR and its CI,
-each product PR, and the cards it completes. Nothing merged.
+each product PR, the runner-group refs added (or missing), and the cards it completes. Nothing merged.
