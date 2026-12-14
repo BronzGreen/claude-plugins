@@ -30,7 +30,17 @@
     "ISMS",
     "Postcode",
     "Woonplaats",
-    "Naam"
+    "Naam",
+    "UserMailbox",
+    "SharedMailbox",
+    "RoomMailbox",
+    "EquipmentMailbox",
+    "GB",
+    "MB",
+    "KB",
+    "TB",
+    "RecipientTypeDetails",
+    "RecipientType"
   ],
   "column_hints": {
     "(voor|achter|roep|volledige|klant|contact|medewerker)?naam|(first|last|full|given|family|sur)?name|tussenvoegsels?|contactpersoon|initialen|voorletters": "PERSON",
@@ -41,8 +51,24 @@
     "(woon|post|bezoek|factuur)?adres(regel)?\\d?|straat(naam)?|huisnummer|huisnr|toevoeging|address(line)?\\d?|street": "NL_ADDRESS",
     "postcode|zip(code)?|postalcode": "NL_POSTCODE",
     "geboortedatum|geb(oorte)?datum|dateofbirth|birthdate|dob": "DATE_OF_BIRTH",
-    "woonplaats|plaats|city|stad": "LOCATION"
+    "woonplaats|plaats|city|stad": "LOCATION",
+    "displayname|samaccountname|mailnickname|distinguishedname|cn|sn|manager|managedby|alias|legacyexchangedn|canonicalname": "PERSON",
+    "primarysmtpaddress|windowsemailaddress|emailaddresses|proxyaddresses|userprincipalname|upn|aliassen|aliases|forwardingsmtpaddress|externalemailaddress|targetaddress|othermails|signinname|windowsliveid|microsoftonlineservicesid": "EMAIL_ADDRESS"
   },
+  "internal_email_tlds": [
+    "local",
+    "lan",
+    "internal",
+    "corp",
+    "intra",
+    "intranet",
+    "home",
+    "private",
+    "priv",
+    "loc",
+    "localdomain",
+    "domain"
+  ],
   "hook": {
     "read_extensions": [
       ".csv",

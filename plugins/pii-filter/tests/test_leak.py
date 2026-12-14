@@ -110,7 +110,7 @@ def main():
             check("toelichting met vaste kopjes", all(h in b["toelichting"] for h in
                   ("WAT\n", "HOE\n", "BIJ WIE\n", "INSCHATTING MELDPLICHT", "- Medewerker: Test Melder")), b["toelichting"])
             check("referentie kort en zonder cijferreeks na de datum",
-                  re.fullmatch(r"DL-AI-\d{4}-\d{2}-\d{2}-[A-Z]{4}", b["referentie"]), b["referentie"])
+                  re.fullmatch(r"DL-AI-\d{4}_\d{2}_\d{2}-[A-Z]{4}", b["referentie"]), b["referentie"])
             check("geen 8+ cijferreeksen (BSN-guard BRIDGE)", not re.search(r"\d{8,}", blob.replace(b["geconstateerd_op"], "")), blob)
             check("project en aantallen in toelichting", "project klantproject" in b["toelichting"]
                   and "- IBAN: 1" in b["toelichting"], b["toelichting"])

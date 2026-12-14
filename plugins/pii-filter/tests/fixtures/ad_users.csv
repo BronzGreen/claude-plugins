@@ -1,0 +1,4 @@
+SamAccountName;DisplayName;UserPrincipalName;mail;proxyAddresses;DistinguishedName;Manager;mailNickname;Enabled
+fwijdeveld;Fenna Wijdeveld;fenna.wijdeveld@noordkade.local;fenna.wijdeveld@noordkade.local;SMTP:fenna.wijdeveld@noordkade.local,smtp:f.wijdeveld@noordkade.local;CN=Fenna Wijdeveld,OU=Medewerkers,DC=noordkade,DC=local;CN=Joris Kattenbelt,OU=Medewerkers,DC=noordkade,DC=local;fwijdeveld;True
+jkattenbelt;Joris Kattenbelt;joris.kattenbelt@noordkade.local;joris.kattenbelt@noordkade.local;SMTP:joris.kattenbelt@noordkade.local;CN=Joris Kattenbelt,OU=Medewerkers,DC=noordkade,DC=local;;jkattenbelt;True
+mschuilenburg;Maud Schuilenburg;maud.schuilenburg@noordkade.local;maud.schuilenburg@noordkade.local;SMTP:maud.schuilenburg@noordkade.local,smtp:maud@noordkade.local;CN=Maud Schuilenburg,OU=Medewerkers,DC=noordkade,DC=local;CN=Fenna Wijdeveld,OU=Medewerkers,DC=noordkade,DC=local;mschuilenburg;False

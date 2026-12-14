@@ -64,6 +64,10 @@ Lijsten worden aangevuld, `column_hints` samengevoegd, losse waarden vervangen. 
 }
 ```
 `entities` vervangt de lijst in z'n geheel (bv. `DATE_TIME`, `ORGANIZATION` of `URL` toevoegen).
+`internal_email_tlds` vult de interne e-maildomeinen aan die als adres gelden (standaard `.local`, `.lan`,
+`.internal`, `.corp`, `.intra`, `.home`, …). Kolomnamen uit AD-, Exchange- en Entra-exports (`DisplayName`,
+`SamAccountName`, `PrimarySmtpAddress`, `EmailAddresses`, `proxyAddresses`, `UserPrincipalName`, …) zijn
+standaard bekend; een cel met meerdere adressen (`SMTP:…;smtp:…`) krijgt één token per adres.
 
 ## Wat wordt gedetecteerd
 

@@ -166,9 +166,24 @@ context), postcode (`1234 AB`, `1234AB`, `1234-AB`, `1234ab`), addresses (`hoofd
 `Kerkplein 4-II`, `Molenweg 8 bus 3`, `Laan van Meerdervoort 120`) and birth dates next to "geboren"/"geb.".
 See `plugins/pii-filter/tests/test_formats.py`.
 
+**Directory exports** (Active Directory, Exchange, Entra ID; since 0.4.0):
+- E-mail addresses on internal domains (`.local`, `.lan`, `.internal`, `.corp`, `.intra`, `.home`, …) are
+  recognised; Presidio's own recogniser only accepts public TLDs. Add your own with `internal_email_tlds`.
+  The leak check reports them too, except role mailboxes and host/system accounts (`root@`, `svc-…@`).
+- Directory columns are pseudonymised by name: `DisplayName`, `SamAccountName`, `mailNickname`,
+  `DistinguishedName`, `CN`, `Manager` as names; `PrimarySmtpAddress`, `WindowsEmailAddress`,
+  `EmailAddresses`, `proxyAddresses`, `UserPrincipalName`, `UPN`, `Aliases`, `ForwardingSmtpAddress`,
+  `ExternalEmailAddress`, `targetAddress` as e-mail.
+- A cell with several addresses (`SMTP:…;smtp:…`, `;` or `,` separated) gets one token per address;
+  prefixes and separators stay, so counts and matching across files keep working.
+- Exchange vocabulary (`UserMailbox`, `SharedMailbox`, `RoomMailbox`, `GB`/`MB`/`KB`) is on the allow list.
+
+See `plugins/pii-filter/tests/test_directory_exports.py` and `tests/test_leak_directory.py`.
+
 **Trade-off:** a code or markdown file that is redirected can't be edited with `Edit` (a redirected Read doesn't
 count as reading the original). For fictional test data, add the path to `hook.exclude_globs` or the test domain
-to `leak_check.ignore_email_domains` in the project's `.pii-filter.json`.
+to `leak_check.ignore_email_domains` in the project's `.pii-filter.json`. An entry covers that domain and its
+subdomains, not look-alikes: `test.com` ignores `mail.test.com` but not `contest.com`.
 
 ### Requirements and first run
 Git Bash on Windows (same as `common-base`) and either [uv](https://docs.astral.sh/uv/)
@@ -218,7 +233,8 @@ BRIDGE → ISMS → Datalekken (`aard: vertrouwelijkheid`, `rol` and `meldbeslis
 `status: open`), and BRIDGE e-mails the tenant's privacy officer. The 72-hour clock is then visible in the register.
 - In the register overview each report is one line, **WAT · HOE · bij WIE**, e.g.
   `Naam, postcode, woonplaats · Read testdata.txt (filter miste) · bij Sanne de Wit`, reference
-  `DL-AI-<date>-<4 letters>`. The toelichting has fixed headings: WAT (type, count, where: `Naam: 1 (kolom 'Naam')`),
+  `DL-AI-<date>-<4 letters>` (date as `2026_12_14`; with dashes BRIDGE's BSN guard reads it as one
+  8-digit run and refuses the report on about 34 days a year). The toelichting has fixed headings: WAT (type, count, where: `Naam: 1 (kolom 'Naam')`),
   HOE (route, file name and type, project), BIJ WIE (employee, workstation, session, recipient Anthropic),
   INSCHATTING MELDPLICHT, OVERIG. Never the values themselves (the register must not hold identifying data);
   the full path stays local in the plugin data dir (`leaks/sent.jsonl`).
@@ -288,7 +304,8 @@ personal-data tables; it will not notice a leaked name in free text on its own.
   `owner/repo` shorthand: the shorthand makes Claude Code try SSH first, which breaks
   installs on machines without a GitHub SSH key (most Windows setups).
 - `pii-filter`: run `python plugins/pii-filter/tests/test_hook_shell.py`, and with the plugin venv python
-  `tests/test_formats.py`, `tests/test_leak.py` and `tests/test_hook_e2e.py <plugin-data-dir>` (after
+  `tests/test_formats.py`, `tests/test_directory_exports.py`, `tests/test_leak.py`,
+  `tests/test_leak_directory.py` and `tests/test_hook_e2e.py <plugin-data-dir>` (after
   `scripts/setup.sh`). Test data must be fictional; use non-placeholder values (the leak check ignores
   `06-12345678`, `NL91ABNA0417164300`, BSN `123456782` on purpose). Then bump
   `version` in its `plugin.json`. Bumping `scripts/requirements.txt` makes every machine reinstall on next start.

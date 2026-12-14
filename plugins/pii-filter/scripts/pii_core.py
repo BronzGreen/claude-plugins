@@ -18,8 +18,14 @@ import time
 from pathlib import Path
 
 from pii_config import CACHE_DIR, VAULT_DIR, VAULT_PATH, load_config  # noqa: F401
+from pii_config import internal_email_tlds
 
 TOKEN_RE = re.compile(r"<([A-Z][A-Z0-9_]*?)_(\d+)>")
+
+# Multi-value cells in e-mail columns (Exchange EmailAddresses, AD proxyAddresses, alias lists):
+# addresses separated by ';' or ',', each optionally prefixed "SMTP:", "smtp:", "sip:", "X500:" ...
+MULTI_VALUE_SEP = re.compile(r"(\s*[;,]\s*)")
+ADDRESS_PREFIX = re.compile(r"^[A-Za-z][A-Za-z0-9]{1,9}:(?=\S)")
 
 SPACY_MODELS = {"nl": "nl_core_news_md", "en": "en_core_web_md"}
 
@@ -137,7 +143,7 @@ def _nl_phone_digits(raw: str) -> str | None:
     return d if len(d) == 10 and d[0] == "0" and d[1] != "0" else None
 
 
-def _nl_recognizers(lang: str):
+def _nl_recognizers(lang: str, internal_tlds: tuple = ()):
     from presidio_analyzer import Pattern, PatternRecognizer
 
     CASE_SENSITIVE = re.DOTALL | re.MULTILINE  # Presidio defaults to IGNORECASE
@@ -296,6 +302,21 @@ def _nl_recognizers(lang: str):
         ],
     )
 
+    # Addresses on internal domains (Active Directory, split DNS). Presidio's EmailRecognizer checks
+    # the TLD against the public suffix list and drops first.last at company.local.
+    internal = []
+    if internal_tlds:
+        tld = "|".join(re.escape(t) for t in internal_tlds)
+        internal.append(PatternRecognizer(
+            supported_entity="EMAIL_ADDRESS",
+            supported_language=lang,
+            global_regex_flags=IGNORE_CASE,
+            patterns=[
+                Pattern("email_intern_domein",
+                        r"(?<![\w.+-])[\w.+-]+@(?:[a-z0-9-]+\.)+(?:" + tld + r")(?![\w-]|\.[a-z0-9])", 0.85),
+            ],
+        ))
+
     months = (r"(?:jan(?:uari)?|feb(?:ruari)?|maart|mrt|apr(?:il)?|mei|jun(?:i)?|jul(?:i)?|aug(?:ustus)?|"
               r"sep(?:t(?:ember)?)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|"
               r"january|february|march|may|june|july|august|october|december)")
@@ -312,7 +333,7 @@ def _nl_recognizers(lang: str):
                  "dob", "birth", "born", "birthday", "leeftijd"],
     )
 
-    recognizers = [bsn, postcode, postcode_lc, address, address_lc, phone, iban, email_obf, dob]
+    recognizers = [bsn, postcode, postcode_lc, address, address_lc, phone, iban, email_obf, dob, *internal]
 
     places = _place_names()
     clear = [n for n in places if n not in AMBIGUOUS_PLACES and len(n) > 4]
@@ -334,7 +355,7 @@ def _nl_recognizers(lang: str):
     return recognizers
 
 
-def build_analyzer(languages: list[str]):
+def build_analyzer(languages: list[str], internal_tlds: tuple = ()):
     from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
     from presidio_analyzer.nlp_engine import NlpEngineProvider
     from presidio_analyzer.predefined_recognizers import (
@@ -376,7 +397,7 @@ def build_analyzer(languages: list[str]):
                             supported_regions=("NL", "BE", "DE", "GB", "FR", "US"),
                             context=["telefoon", "tel", "mobiel", "gsm", "phone", "bel"])
         )
-        for r in _nl_recognizers(lang):
+        for r in _nl_recognizers(lang, internal_tlds):
             registry.add_recognizer(r)
 
     return AnalyzerEngine(registry=registry, nlp_engine=nlp_engine,
@@ -398,7 +419,7 @@ class Filter:
     def __init__(self, config: dict | None = None, language: str | None = None):
         self.cfg = config or load_config()
         self.language = language or self.cfg.get("default_language", "nl")
-        self.analyzer = build_analyzer([self.language])
+        self.analyzer = build_analyzer([self.language], internal_email_tlds(self.cfg))
         self.entities = list(self.cfg["entities"])
         if "DATE_OF_BIRTH" not in self.entities and self.cfg.get("detect_birthdates", True):
             self.entities.append("DATE_OF_BIRTH")
@@ -456,6 +477,27 @@ class Filter:
                 return ent
         return None
 
+    def _hinted_cell(self, ent: str, cell: str, vault: Vault) -> str:
+        """Pseudonymise one cell of a hinted column. An EMAIL_ADDRESS cell holding several addresses
+        (';' or ',' separated, optionally prefixed smtp:/SMTP:) gets one token per address;
+        separators and prefixes stay, so counts and cross-file correlation survive."""
+        if ent != "EMAIL_ADDRESS" or not (MULTI_VALUE_SEP.search(cell) or ADDRESS_PREFIX.match(cell.strip())):
+            self._count(ent)
+            return vault.token_for(ent, cell)
+        parts = MULTI_VALUE_SEP.split(cell)  # values at even positions, separators at odd ones
+        for i in range(0, len(parts), 2):
+            value = parts[i].strip()
+            prefix = ADDRESS_PREFIX.match(value)
+            prefix = prefix.group(0) if prefix else ""
+            address = value[len(prefix):]
+            if not address or TOKEN_RE.fullmatch(address):
+                continue
+            lead = parts[i][:len(parts[i]) - len(parts[i].lstrip())]
+            trail = parts[i][len(parts[i].rstrip()):]
+            parts[i] = lead + prefix + vault.token_for(ent, address) + trail
+            self._count(ent)
+        return "".join(parts)
+
     def filter_rows(self, rows: list[list[str]], vault: Vault, has_header: bool = True):
         if not rows:
             return rows
@@ -472,8 +514,7 @@ class Filter:
                     continue  # markdown separator rows, empty markers
                 ent = hints[ci] if ci < len(hints) else None
                 if ent:
-                    out[ri][ci] = vault.token_for(ent, str(cell))
-                    self._count(ent)
+                    out[ri][ci] = self._hinted_cell(ent, str(cell), vault)
                 else:
                     cells.append(str(cell))
                     pos.append((ri, ci))
