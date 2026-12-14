@@ -23,6 +23,7 @@ Credentials (per user, never in a repo):
 """
 from __future__ import annotations
 
+import csv
 import datetime as dt
 import hashlib
 import json
@@ -71,7 +72,18 @@ ROLE_MAILBOXES = re.compile(
     r"orders?|inkoop|planning|test|demo|example|voorbeeld|user|gebruiker|bot|notifications?|alerts?|ci|"
     r"devops|ict|it|servicedesk|directie|bestuur|redactie|nieuwsbrief|newsletter|aanmelden|inschrijving|"
     r"leerlingenadministratie|ouders|school|kantoor|algemeen)([.+_-].*)?$")
-RESERVED_TLDS = (".test", ".example", ".invalid", ".localhost", ".local", ".internal", ".lan")
+RESERVED_TLDS = (".test", ".example", ".invalid", ".localhost")
+# Internal TLDs (.local, .lan, .internal, ...; pii_config.INTERNAL_EMAIL_TLDS) are NOT reserved for
+# tests: real Active Directory domains use them, so an address there is personal data when the local
+# part looks like a person. On those domains only role mailboxes (above) and host/system accounts
+# are skipped: ssh and git targets, service accounts and Exchange system mailboxes.
+SYSTEM_ACCOUNTS = re.compile(
+    r"(?i)^(root|git|pi|ubuntu|debian|centos|ec2-user|vagrant|docker|deploy|ansible|jenkins|gitlab|runner|"
+    r"postgres|mysql|oracle|www-data|nobody|daemon|guest|gast|administrator|beheerder|sa|krbtgt|scanner|"
+    r"printer|backup|monitoring|nagios|zabbix|"
+    r"(svc|srv|service|sys|system|sql|task|sync)[._-].*|.*[._-](svc|service)|"
+    r"healthmailbox.*|systemmailbox.*|discoverysearchmailbox.*|federatedemail.*|migration\..*|"
+    r"msol_.*|aad_.*|sm_[0-9a-f]{6,}.*)$")
 EXAMPLE_IBANS = {"NL91ABNA0417164300", "NL02ABNA0123456789", "NL20INGB0001234567", "NL69INGB0123456789",
                  "DE89370400440532013000", "GB82WEST12345698765432", "BE68539007547034", "FR1420041010050500013M02606"}
 EXAMPLE_BSNS = {"123456782", "111222333", "999999990", "000000000"}
@@ -100,8 +112,16 @@ TABLE_COLUMNS = [
     (r"e?mail(adres)?|emailaddress", "EMAIL_ADDRESS"),
     (r"bsn|burgerservicenummer|sofinummer|ssn", "NL_BSN"),
     (r"iban|rekeningnummer|bankrekening|rekeningnr", "IBAN_CODE"),
+    # Active Directory / Exchange / Entra ID exports (mirrors column_hints in config.default.json).
+    # The third item picks the value check: account names are lower case, a manager is often a DN.
+    (r"displayname|cn", "PERSON"),
+    (r"samaccountname|mailnickname", "PERSON", "account"),
+    (r"distinguishedname", "PERSON", "dn"),
+    (r"manager", "PERSON", "name_or_dn"),
+    (r"primarysmtpaddress|windowsemailaddress|emailaddresses|proxyaddresses|userprincipalname|upn|"
+     r"aliassen|aliases|forwardingsmtpaddress|externalemailaddress|targetaddress", "EMAIL_ADDRESS"),
 ]
-TABLE_COLUMNS = [(re.compile(p), e) for p, e in TABLE_COLUMNS]
+TABLE_COLUMNS = [(re.compile(c[0]), c[1], c[2] if len(c) > 2 else None) for c in TABLE_COLUMNS]
 VALUE_SHAPE = {
     "PERSON": re.compile(r"[A-ZÀ-Ý][\w'’.\-]*(?:\s+[\w'’.\-]+){0,5}"),
     "NL_ADDRESS": re.compile(r"(?=.*[A-Za-z]{3})(?=.*\d).{4,80}"),
@@ -113,6 +133,10 @@ VALUE_SHAPE = {
     "NL_BSN": re.compile(r"\d[\d .\-]{7,12}"),
     "IBAN_CODE": re.compile(r"[A-Za-z]{2}\d{2}[A-Za-z0-9 .\-]{10,32}"),
 }
+ACCOUNT_SHAPE = re.compile(r"[A-Za-zÀ-ÿ][\w'’.\-]{2,40}")
+DN_SHAPE = re.compile(r"(?i)CN=[^,=]{2,}(?:,.*)?")
+# "SMTP:", "smtp:", "sip:", "mailto:" ... in front of an address in a multi-value cell
+ADDRESS_PREFIX = re.compile(r"^[A-Za-z][A-Za-z0-9]{1,9}:(?=\S)")
 
 
 # --------------------------------------------------------------------------- detection
@@ -145,6 +169,37 @@ def _norm_header(h: str) -> str:
     return re.sub(r"[^a-z0-9ëéï]", "", h.lower())
 
 
+def _split_row(line: str, delim: str) -> list:
+    """Cells of one table line. Quoted cells may hold the delimiter itself: PowerShell's Export-Csv
+    quotes every cell, and multi-value cells and DNs contain commas or semicolons."""
+    line = line.strip().strip("|")
+    if '"' in line and delim != "|":
+        try:
+            return [c.strip() for c in next(csv.reader([line], delimiter=delim))]
+        except (csv.Error, StopIteration):
+            pass
+    return [c.strip().strip('"') for c in line.split(delim)]
+
+
+def _column_values(ent: str, kind: str | None, v: str) -> list:
+    """The personal values in one cell of a known column (empty when the value does not look like one)."""
+    if ent == "EMAIL_ADDRESS":
+        # Exchange EmailAddresses / proxyAddresses: 'SMTP:a@x;smtp:b@x' is two addresses, not one
+        parts = [ADDRESS_PREFIX.sub("", p.strip()) for p in re.split(r"[;,]", v)]
+        return [p for p in parts if p and not TOKEN_RE.search(p) and VALUE_SHAPE[ent].fullmatch(p)]
+    if TOKEN_RE.search(v):
+        return []
+    if kind == "account":
+        ok = ACCOUNT_SHAPE.fullmatch(v) and not (ROLE_MAILBOXES.match(v) or SYSTEM_ACCOUNTS.match(v))
+    elif kind == "dn":
+        ok = DN_SHAPE.fullmatch(v)
+    elif kind == "name_or_dn":
+        ok = DN_SHAPE.fullmatch(v) or VALUE_SHAPE[ent].fullmatch(v)
+    else:
+        ok = VALUE_SHAPE[ent].fullmatch(v)
+    return [v] if ok else []
+
+
 def _table_hits(text: str, add) -> None:
     """Header row with known column names, then rows with plain (non-token) values in those columns."""
     lines = text.splitlines()
@@ -152,30 +207,29 @@ def _table_hits(text: str, add) -> None:
     while i < len(lines):
         line = lines[i].strip().strip("|")
         delim = next((d for d in (";", "\t", "|", ",") if line.count(d) >= 1), None)
-        raw = [c.strip().strip('"') for c in line.split(delim)] if delim else []
+        raw = _split_row(line, delim) if delim else []
         # a header is a row of short labels, not a sentence with a comma in it
         if delim and all(len(c) <= 40 and len(c.split()) <= 3 for c in raw):
             header = [_norm_header(c) for c in raw]
             cols = {}
             for ci, h in enumerate(header):
-                for rx, ent in TABLE_COLUMNS:
+                for rx, ent, kind in TABLE_COLUMNS:
                     if h and rx.fullmatch(h):
-                        cols[ci] = ent
+                        cols[ci] = (ent, kind)
                         break
             if cols and (delim != "," or len(cols) >= 2):
-                n = line.count(delim)
                 j = i + 1
-                while j < len(lines) and lines[j].strip().strip("|").count(delim) == n:
-                    cells = [c.strip().strip('"') for c in lines[j].strip().strip("|").split(delim)]
-                    for ci, ent in cols.items():
-                        if ci >= len(cells):
-                            continue
+                while j < len(lines):
+                    cells = _split_row(lines[j], delim)
+                    if len(cells) != len(raw):
+                        break
+                    for ci, (ent, kind) in cols.items():
                         v = cells[ci]
-                        if (not v or TOKEN_RE.search(v) or re.fullmatch(r"[\s\-:=_.]+", v)
+                        if (not v or re.fullmatch(r"[\s\-:=_.]+", v)
                                 or v.lower() in ("null", "none", "n/a", "onbekend")):
                             continue
-                        if VALUE_SHAPE[ent].fullmatch(v):
-                            add(ent, v, f"kolom '{lines[i].strip().strip('|').split(delim)[ci].strip()}'")
+                        for value in _column_values(ent, kind, v):
+                            add(ent, value, f"kolom '{raw[ci]}'")
                     j += 1
                 i = j
                 continue
@@ -191,6 +245,7 @@ def detect(text: str, cfg: dict, details: list | None = None) -> dict:
     lc = cfg.get("leak_check", {})
     ignore_domains = tuple(d.lower() for d in (*RESERVED_EMAIL_DOMAINS, *lc.get("ignore_email_domains", [])))
     allow = {a.lower() for a in cfg.get("allow_list", [])}
+    internal_tlds = tuple("." + t for t in pc.internal_email_tlds(cfg))
     found: dict[str, set] = {}
 
     def add(kind, value, basis="patroon in tekst"):
@@ -209,6 +264,8 @@ def detect(text: str, cfg: dict, details: list | None = None) -> dict:
         if (dom.endswith(ignore_domains) or dom.endswith(RESERVED_TLDS) or m.group(0).lower() in allow
                 or ROLE_MAILBOXES.match(local)):
             continue
+        if dom.endswith(internal_tlds) and SYSTEM_ACCOUNTS.match(local):
+            continue  # internal domain: only a person-like local part counts
         add("EMAIL_ADDRESS", m.group(0))
     for rx in (IBAN_RE, IBAN_NL_LC_RE):
         for m in rx.finditer(text):
@@ -318,6 +375,47 @@ def _no_long_digits(s: str) -> str:
     """BRIDGE rejects free text with 8-9 digit runs (possible BSN); break any long digit run."""
     return re.sub(r"\d(?:[ .\-]?\d){5,}",
                   lambda m: " / ".join(re.findall(r"\d{1,4}", re.sub(r"\D", "", m.group(0)))), s)
+
+
+# Every text field of a datalek that BRIDGE checks with domain.ValidateVrijeTekst. The reference is
+# one of them; geconstateerd_op is parsed as a timestamp and is not.
+BRIDGE_TEXT_FIELDS = ("referentie", "samenvatting", "ontdekt_door", "gevolgen", "getroffen_maatregelen",
+                      "meldbeslissing_motivering", "meldbeslissing_door", "toelichting")
+
+
+def bridge_rejects(text: str) -> bool:
+    """Mirror of BRIDGE domain.ValidateVrijeTekst (HTTP 400 BSN_GEBLOKKEERD): a run of 8 or 9 digits
+    passing the 11-proef, where a single '.', '-' or space BETWEEN digits is skipped and 8 digits
+    get a leading zero. So a date written with dashes counts as one 8-digit run."""
+    for run in re.findall(r"[0-9](?:[ .\-]?[0-9])*", text or ""):
+        d = re.sub(r"[^0-9]", "", run)
+        if len(d) == 8:
+            d = "0" + d
+        if len(d) == 9:
+            total = sum(int(x) * w for x, w in zip(d, (9, 8, 7, 6, 5, 4, 3, 2, -1)))
+            if total > 0 and total % 11 == 0:
+                return True
+    return False
+
+
+LEGACY_REFERENCE = re.compile(r"(DL-AI-\d{4})-(\d{2})-(\d{2})(-[A-Z]{4})")
+
+
+def bridge_safe_body(body: dict) -> dict:
+    """A report body BRIDGE's BSN guard cannot refuse: a reference from 0.3.0 or older
+    (DL-AI-2026-12-14-ABCD) that trips the guard gets the current notation, long digit runs in
+    the other text fields are broken up. Returns the same dict when nothing has to change.
+
+    An old reference that does not trip the guard is left alone: BRIDGE may already know it
+    (answer lost on the way back), and the Idempotency-Key is derived from it."""
+    out = dict(body)
+    ref = LEGACY_REFERENCE.fullmatch(out.get("referentie") or "")
+    if ref and bridge_rejects(out["referentie"]):
+        out["referentie"] = "_".join(ref.group(1, 2, 3)) + ref.group(4)
+    for k in BRIDGE_TEXT_FIELDS:
+        if k != "referentie" and isinstance(out.get(k), str) and bridge_rejects(out[k]):
+            out[k] = _no_long_digits(out[k])
+    return out if out != body else body
 
 
 def safe_file_name(name: str, cfg: dict | None = None) -> str:
@@ -444,9 +542,12 @@ def _where(found: dict, details: list | None) -> list[str]:
 
 
 def _reference(now: dt.datetime) -> str:
-    # letters only after the date, so BRIDGE never sees a BSN-like digit run
+    # BRIDGE checks the reference as free text and reads digits joined by '-', '.' or a space as one
+    # run: 2026-12-14 is the run 20261214, which passes the 11-proef (with a leading zero) on about
+    # 34 days a year, and every report made on such a day was refused with BSN_GEBLOKKEERD.
+    # '_' is not a separator there, so no run is longer than 4 digits; letters only after the date.
     code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(4))
-    return f"DL-AI-{now:%Y-%m-%d}-{code}"
+    return f"DL-AI-{now:%Y_%m_%d}-{code}"
 
 
 def build_report(found: dict, source: dict, note: str = "", details: list | None = None,
@@ -510,6 +611,7 @@ def build_report(found: dict, source: dict, note: str = "", details: list | None
         "meldbeslissing": "nog_te_bepalen",
         "status": "open",
     }
+    body = bridge_safe_body(body)
     return {"local_ref": local_ref, "created": now.isoformat(), "source": {**source, "melder": wie},
             "body": body, "assessment": a}
 
@@ -552,6 +654,12 @@ def flush(timeout: float = 8.0) -> dict:
         return out
     for f in files:
         rep = json.loads(f.read_text(encoding="utf-8"))
+        safe = bridge_safe_body(rep["body"])
+        if safe is not rep["body"]:
+            # queued by 0.3.0 or older with a reference BRIDGE refuses (BSN_GEBLOKKEERD): it was never
+            # accepted under the old reference, so renaming it cannot create a duplicate
+            rep["body"] = safe
+            f.write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
         try:
             code, resp = _post(api, pat, rep["body"], timeout)
         except (urllib.error.URLError, OSError, TimeoutError) as e:

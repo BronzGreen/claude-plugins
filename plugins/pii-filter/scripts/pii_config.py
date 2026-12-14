@@ -45,6 +45,24 @@ CACHE_DIR = VAULT_DIR / "cache"
 USER_CONFIG = HOME_CLAUDE / "pii-filter.json"
 PROJECT_CONFIG_NAME = ".pii-filter.json"
 
+# TLDs that are not in the public suffix list but are common for Active Directory and split-DNS
+# domains (first.last at company.local). Presidio's e-mail recogniser drops addresses on them, so the filter
+# has its own pattern; the leak check treats them as real addresses. Extend per project with
+# "internal_email_tlds" in .pii-filter.json.
+INTERNAL_EMAIL_TLDS = ("local", "lan", "internal", "corp", "intra", "intranet", "home", "private",
+                       "priv", "loc", "localdomain", "domain")
+
+
+def internal_email_tlds(cfg: dict | None) -> tuple:
+    """Lower-case TLD labels without the dot; anything that is not a plain label is ignored."""
+    raw = (cfg or {}).get("internal_email_tlds") or INTERNAL_EMAIL_TLDS
+    out = []
+    for t in raw:
+        t = str(t).strip().lstrip(".").lower()
+        if t and all(c.isascii() and (c.isalnum() or c == "-") for c in t) and t not in out:
+            out.append(t)
+    return tuple(out)
+
 
 def venv_python() -> Path:
     if os.name == "nt":
@@ -133,6 +151,6 @@ def config_fingerprint(cfg: dict) -> str:
     """Changes when the config OR the plugin version changes, so better recognizers
     never reuse a copy that an older version filtered."""
     relevant = {k: cfg.get(k) for k in ("entities", "allow_list", "column_hints", "score_threshold",
-                                        "default_language", "detect_birthdates")}
+                                        "default_language", "detect_birthdates", "internal_email_tlds")}
     relevant["_version"] = plugin_version()
     return hashlib.sha1(json.dumps(relevant, sort_keys=True).encode()).hexdigest()[:8]

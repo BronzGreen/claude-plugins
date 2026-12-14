@@ -1,0 +1,5 @@
+"DisplayName","Alias","PrimarySmtpAddress","EmailAddresses","RecipientTypeDetails","TotalItemSize","Manager"
+"Fenna Wijdeveld","fwijdeveld","fenna.wijdeveld@noordkade.local","SMTP:fenna.wijdeveld@noordkade.local;smtp:f.wijdeveld@noordkade.local;smtp:fenna@noordkade.local","UserMailbox","2.4 GB","Joris Kattenbelt"
+"Joris Kattenbelt","jkattenbelt","joris.kattenbelt@noordkade.local","SMTP:joris.kattenbelt@noordkade.local","UserMailbox","850 MB",""
+"Maud Schuilenburg","mschuilenburg","maud.schuilenburg@noordkade.local","SMTP:maud.schuilenburg@noordkade.local, smtp:fenna.wijdeveld@noordkade.local","SharedMailbox","120 KB","Fenna Wijdeveld"
+"Vergaderzaal Boven","vergaderzaal","vergaderzaal.boven@noordkade.local","SMTP:vergaderzaal.boven@noordkade.local","RoomMailbox","12 MB",""
