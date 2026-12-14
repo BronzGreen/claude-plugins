@@ -108,6 +108,25 @@ def main():
               not leak.detect(f"git@{D}.kantoor", {**cfg, "internal_email_tlds": ["kantoor"]})
               and leak.detect(f"git@{D}.kantoor", cfg))
 
+        # 1b --- reserved example domains match on a label boundary, not as a bare suffix
+        for i, dom in enumerate((f"{D}-voorbeeld.nl", f"{D}test.com", f"{D}example.org", f"mijn{D}test.nl"), 1):
+            check(f"lijkt-op-voorbeelddomein {i} wordt gemeld",
+                  n(leak.detect(f"mail fenna.wijdeveld@{dom} even", cfg)) == {"EMAIL_ADDRESS": 1})
+        for i, dom in enumerate(("example.com", "voorbeeld.nl", "test.nl", "users.noreply.github.com",
+                                 "mail.example.com", f"{D}.voorbeeld.nl", "EXAMPLE.ORG"), 1):
+            check(f"voorbeelddomein of subdomein {i} blijft genegeerd",
+                  not leak.detect(f"mail fenna.wijdeveld@{dom} even", cfg))
+        own = lambda *doms: {**cfg, "leak_check": {**cfg.get("leak_check", {}), "ignore_email_domains": list(doms)}}  # noqa: E731
+        for i, entry in enumerate((f"{D}-fictief.nl", f"{D.upper()}-Fictief.NL", f"@{D}-fictief.nl", f".{D}-fictief.nl"), 1):
+            c = own(entry)
+            check(f"eigen testdomein, schrijfwijze {i}: domein en subdomein genegeerd",
+                  not leak.detect(f"fenna.wijdeveld@{D}-fictief.nl", c)
+                  and not leak.detect(f"fenna.wijdeveld@mail.{D}-fictief.nl", c))
+            check(f"eigen testdomein, schrijfwijze {i}: lijkt-op-domein wordt gemeld",
+                  n(leak.detect(f"fenna.wijdeveld@x{D}-fictief.nl", c)) == {"EMAIL_ADDRESS": 1})
+        check("leeg item in ignore_email_domains negeert niet alles",
+              n(leak.detect(f"fenna.wijdeveld@{D}-bv.nl", own("", " ", "."))) == {"EMAIL_ADDRESS": 1})
+
         # 2 --- Exchange export: Export-Csv quotes every cell, multi-value cells hold the delimiter
         det = []
         found = leak.detect((FIXTURES / "exchange_mailboxes.csv").read_text(encoding="utf-8"), cfg, det)

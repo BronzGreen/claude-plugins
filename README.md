@@ -182,7 +182,8 @@ See `plugins/pii-filter/tests/test_directory_exports.py` and `tests/test_leak_di
 
 **Trade-off:** a code or markdown file that is redirected can't be edited with `Edit` (a redirected Read doesn't
 count as reading the original). For fictional test data, add the path to `hook.exclude_globs` or the test domain
-to `leak_check.ignore_email_domains` in the project's `.pii-filter.json`.
+to `leak_check.ignore_email_domains` in the project's `.pii-filter.json`. An entry covers that domain and its
+subdomains, not look-alikes: `test.com` ignores `mail.test.com` but not `contest.com`.
 
 ### Requirements and first run
 Git Bash on Windows (same as `common-base`) and either [uv](https://docs.astral.sh/uv/)

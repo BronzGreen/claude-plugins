@@ -181,6 +181,20 @@ def _split_row(line: str, delim: str) -> list:
     return [c.strip().strip('"') for c in line.split(delim)]
 
 
+def _domain_set(domains) -> tuple:
+    """Normalise configured domains: lower case, without a leading '@' or '.', no empty entries."""
+    return tuple(d for d in (str(x).strip().lower().lstrip("@.") for x in domains) if d)
+
+
+def _in_domains(dom: str, domains) -> bool:
+    """True when dom is one of the domains or a subdomain of one.
+
+    Matched on a label boundary, never as a bare suffix: 'contest.com' is not 'test.com' and
+    'noordkade-voorbeeld.nl' is not 'voorbeeld.nl'.
+    """
+    return any(dom == d or dom.endswith("." + d) for d in domains)
+
+
 def _column_values(ent: str, kind: str | None, v: str) -> list:
     """The personal values in one cell of a known column (empty when the value does not look like one)."""
     if ent == "EMAIL_ADDRESS":
@@ -243,7 +257,7 @@ def detect(text: str, cfg: dict, details: list | None = None) -> dict:
     "kolom 'Naam'" or "patroon in tekst"; never the value.
     """
     lc = cfg.get("leak_check", {})
-    ignore_domains = tuple(d.lower() for d in (*RESERVED_EMAIL_DOMAINS, *lc.get("ignore_email_domains", [])))
+    ignore_domains = _domain_set((*RESERVED_EMAIL_DOMAINS, *lc.get("ignore_email_domains", [])))
     allow = {a.lower() for a in cfg.get("allow_list", [])}
     internal_tlds = tuple("." + t for t in pc.internal_email_tlds(cfg))
     found: dict[str, set] = {}
@@ -261,7 +275,7 @@ def detect(text: str, cfg: dict, details: list | None = None) -> dict:
     for m in EMAIL_RE.finditer(text):
         dom = re.sub(r"\s?\[dot\]\s?", ".", m.group(1).lower())
         local = re.split(r"@|\s?\[at\]\s?|\(at\)", m.group(0))[0]
-        if (dom.endswith(ignore_domains) or dom.endswith(RESERVED_TLDS) or m.group(0).lower() in allow
+        if (_in_domains(dom, ignore_domains) or dom.endswith(RESERVED_TLDS) or m.group(0).lower() in allow
                 or ROLE_MAILBOXES.match(local)):
             continue
         if dom.endswith(internal_tlds) and SYSTEM_ACCOUNTS.match(local):
