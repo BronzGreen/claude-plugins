@@ -2,18 +2,15 @@
 name: nieuw-product
 description: >-
   Reuse-first design for a new BronzGreen project, product, app, module or
-  prototype: inventories what BronzGreen/common-base already provides (auth,
-  HTTP envelope, PostgreSQL + migrations, mail, events, storage, UI
-  components, design tokens, API/auth clients, CI, the product template) and
-  pulls it in instead of rebuilding it. Use whenever someone starts, designs,
-  scaffolds or plans a new project or a sizeable new feature area — "start a
-  new app", "set up a new repo", "design the architecture for X", "build a
-  dashboard/portal/API for Y" — before any code or technical design is
-  written, and when bringing an existing BronzGreen repo onto common-base.
-  Also use it for the first step of any new repository: "init a repo",
-  "git init", "gh repo create", "scaffold", "bootstrap", "kick off project X"
-  — it runs common-base's one-command scaffold (tooling/new-product.sh) so
-  the repo is on common-base from its first commit.
+  prototype on BronzGreen/common-base: inventories what common-base already
+  provides (auth, HTTP envelope, PostgreSQL + migrations, mail, events,
+  storage, UI components, design tokens, API/auth clients, CI, the product
+  template) and pulls it in instead of rebuilding it. Use ONLY when the user
+  explicitly mentions common-base (e.g. "start this on common-base", "build
+  it with common-base", "bring this repo onto common-base") or invokes
+  /common-base:nieuw-product. Do NOT use just because someone starts,
+  designs or scaffolds a new project, app or feature area without naming
+  common-base.
 ---
 
 # /common-base:nieuw-product
