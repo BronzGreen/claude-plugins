@@ -11,7 +11,7 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || {
 remote=$(git -C "$root" remote get-url origin 2>/dev/null || true)
 case "$remote" in
   *[Bb]ron[zZ][gG]reen/common-base*)
-    echo "common-base: this IS the BronzGreen/common-base repository. Keep every change product-neutral (no product names, tenants, customer hosts or domain vocabulary; product-specific behaviour is an option with a neutral default), update CHANGELOG.md, and release by tag."
+    echo "common-base: this IS the BronzGreen/common-base repository. Keep every change product-neutral (no product names, tenants, customer hosts or domain vocabulary; product-specific behaviour is an option with a neutral default), add one change file in changes/ instead of a version or a CHANGELOG edit (changes/README.md); the release assigns the version and tags it."
     exit 0 ;;
 esac
 if grep -qs 'github.com/bronzgreen/common-base' "$root"/go.mod "$root"/*/go.mod \
