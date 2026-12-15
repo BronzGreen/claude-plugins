@@ -3,7 +3,7 @@
 # project, not only where a CLAUDE.md repeats it. Outside a git repo it speaks only
 # in an empty directory: that is where a new project starts.
 set -u
-NEW="common-base: this looks like the start of a new project. BronzGreen products start ON BronzGreen/common-base, from their first commit: before writing code, choosing a stack or creating files, run /common-base:nieuw-product. It scaffolds the repository with common-base's tooling/new-product.sh (template, compose, pins on the latest release, CI, CLAUDE.md). Do not start from create-next-app, go mod init, another starter kit or a fork of another framework; an agent framework is mounted on top of the scaffold, never used as the starting point. If this is not a Go API / Next.js product (a static site, a script), say so and reuse what applies."
+NEW="common-base: this looks like the start of a new project. If the user asks to build it on BronzGreen/common-base, /common-base:nieuw-product scaffolds it with common-base's tooling/new-product.sh. Only use that skill when common-base is mentioned."
 root=$(git rev-parse --show-toplevel 2>/dev/null) || {
   [ -z "$(ls -A . 2>/dev/null | grep -v '^\.' | head -1)" ] && [ "$PWD" != "$HOME" ] && echo "$NEW"
   exit 0
@@ -28,6 +28,6 @@ case "$remote" in
       echo "$NEW"
       exit 0
     fi
-    echo "common-base: BronzGreen products are built on BronzGreen/common-base (Go module github.com/bronzgreen/common-base + @bronzgreen/* npm packages + a product template). When designing or scaffolding this project or a new feature area, run /common-base:nieuw-product first and reuse what common-base provides instead of rebuilding it." ;;
+    echo "common-base: BronzGreen products are built on BronzGreen/common-base (Go module github.com/bronzgreen/common-base + @bronzgreen/* npm packages + a product template). When the user asks to build on common-base, /common-base:nieuw-product maps what it already provides; only use it when common-base is mentioned." ;;
 esac
 exit 0

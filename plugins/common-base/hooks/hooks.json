@@ -9,15 +9,6 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/installed-copy-guard.sh\""
           }
         ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/start-guard.sh\""
-          }
-        ]
       }
     ],
     "SessionStart": [

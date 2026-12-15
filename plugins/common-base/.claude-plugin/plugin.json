@@ -2,7 +2,7 @@
   "name": "common-base",
   "displayName": "common-base",
   "description": "Keeps BronzGreen/common-base the one home of shared platform code in every project: a new repository starts on it with one command (scaffold via /common-base:nieuw-product, a guard that stops other ways of starting once per session), placement check before building, a guard against editing installed common-base copies, and the release recipe automated (upstream PR, then tag, CVS bump and product pin bumps after a human merges).",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": {
     "name": "BronzGreen"
   }
