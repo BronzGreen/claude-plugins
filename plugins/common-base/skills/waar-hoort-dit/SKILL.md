@@ -29,7 +29,8 @@ het oordeel is hetzelfde.)
    ongewijzigd terug. Voeg niets toe dat hij niet zei.
 
 Bij "common-base" bouw je **niet** in het product: de wijziging gaat via een
-PR in `BronzGreen/common-base` (neutraal, CHANGELOG, tag), CVS neemt de tag
+PR in `BronzGreen/common-base` (neutraal, met een change file in `changes/`;
+de release kent de versie toe en tagt), CVS neemt de tag
 eerst, daarna zet één product-PR de pins (go.mod, `@bronzgreen/*`,
 workflow-refs) op die versie. Bij twijfel: vraag het de common-base-eigenaar
 (CODEOWNERS van common-base).

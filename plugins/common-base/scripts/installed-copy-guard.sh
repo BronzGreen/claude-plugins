@@ -20,7 +20,7 @@ cat >&2 <<MSG
 BLOCKED: $file is an installed copy of common-base (@bronzgreen/* or the Go module cache).
 common-base has one home, the BronzGreen/common-base repository. Do not patch it here:
   1. /common-base:waar-hoort-dit to confirm the change and its product-neutral shape;
-  2. change it in a clone of BronzGreen/common-base: PR, CHANGELOG, tag;
+  2. change it in a clone of BronzGreen/common-base: a PR with a change file (changes/README.md), then the release tags it;
   3. CVS takes the tag first, then bump the pins (go.mod, @bronzgreen/* in package.json) in this product.
 Product-specific values belong in the product's own common-base adapter, not in the base.
 MSG

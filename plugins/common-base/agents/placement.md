@@ -52,7 +52,8 @@ Trust the checked-out code over this list.
   product needs to differ is an option with a neutral default; the product
   sets its values in its own adapter (BRIDGE: `backend/internal/commonbase/*`,
   `web/lib/common-base.ts`).
-- Changes land in common-base by PR and a tag. The pilot CVS takes every tag
+- Changes land in common-base by PR (with a change file in `changes/`; the
+  release assigns the version) and a tag. The pilot CVS takes every tag
   first; then each product bumps its pins (go.mod, `@bronzgreen/*`, workflow
   refs) in one PR. Consumers pin tags: no submodule, no copied code, no
   committed `replace`.
